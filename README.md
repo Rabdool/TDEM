@@ -8,10 +8,11 @@ Teacher Data Examination Management: a small web app for teachers to create and 
 
 - Create a report card from a class, teacher name and student name
 - Enter a test score (out of 40) and an exam score (out of 60) for Maths, English, Handwriting and Coloring
-- See each subject's total and rating update as you type
-- Valid scores save automatically; scores over the limit are refused when you save
+- See each subject's total and rating, and the overall total, average and rating, update as you type
+- Valid scores save automatically; scores over the limit are highlighted and not saved
+- Print a report card or save it as a PDF
 - Blocks a second report for the same student in the same class
-- View, edit and delete all saved reports
+- Search saved reports by student or teacher, filter them by class, and edit or delete them
 
 | Total | Rating |
 |---|---|
@@ -24,6 +25,10 @@ Teacher Data Examination Management: a small web app for teachers to create and 
 ## Where the data is kept
 
 Reports are stored in the browser's `localStorage`. There is no server or login, so reports stay on one device and are lost if the browser's site data is cleared.
+
+## Status
+
+In progress. TDEM started as a team practice project at Hooli Technology.
 
 ## Tech stack
 

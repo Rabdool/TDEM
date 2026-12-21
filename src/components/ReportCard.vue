@@ -1,174 +1,124 @@
 <template>
-  <div class="max-w-4xl mx-auto mt-10 p-6 bg-white rounded shadow">
-    <BackToHome />
-
-    <h2 class="text-3xl font-bold mb-2 text-center">Report Card for {{ studentName }}</h2>
-    <p class="text-center mb-6">
-      Class: <strong>{{ studentClass }}</strong> |
-      Teacher: <strong>{{ teacherName }}</strong>
+  <article class="max-w-4xl mx-auto p-4 sm:p-6 bg-white rounded-xl shadow print:shadow-none">
+    <h1 class="text-2xl sm:text-3xl font-bold text-center text-indigo-900 break-words">Report Card for {{ studentName }}</h1>
+    <p class="mt-1 mb-5 text-center">
+      Class: <strong>{{ studentClass }}</strong> | Teacher: <strong>{{ teacherName }}</strong>
     </p>
 
-    <table class="w-full table-auto border-collapse border border-gray-300 mb-6">
+    <table class="w-full border-collapse mb-5 text-xs sm:text-base">
       <thead>
-        <tr class="bg-gray-100">
-          <th class="border border-gray-300 p-2">Subject</th>
-          <th class="border border-gray-300 p-2">Test (40 max)</th>
-          <th class="border border-gray-300 p-2">Exam (60 max)</th>
-          <th class="border border-gray-300 p-2">Total (100)</th>
-          <th class="border border-gray-300 p-2">Rating</th>
+        <tr class="bg-indigo-100 text-indigo-900">
+          <th class="border border-indigo-200 px-1 py-2 sm:p-2 text-left">Subject</th>
+          <th class="border border-indigo-200 px-1 py-2 sm:p-2">Test <span class="block sm:inline font-normal">/ {{ maxTest }}</span></th>
+          <th class="border border-indigo-200 px-1 py-2 sm:p-2">Exam <span class="block sm:inline font-normal">/ {{ maxExam }}</span></th>
+          <th class="border border-indigo-200 px-1 py-2 sm:p-2">Total</th>
+          <th class="border border-indigo-200 px-1 py-2 sm:p-2">Rating</th>
         </tr>
       </thead>
       <tbody>
-        <tr v-for="(subject, index) in subjects" :key="subject.name">
-          <td class="border border-gray-300 p-2">{{ subject.name }}</td>
-          <td class="border border-gray-300 p-2">
+        <tr v-for="subject in subjects" :key="subject.name">
+          <th scope="row" class="border border-indigo-200 px-1 py-2 sm:p-2 text-left font-medium">{{ subject.name }}</th>
+          <td v-for="field in ['test', 'exam']" :key="field" class="border border-indigo-200 p-1 sm:p-2">
             <input
-              type="number"
-              :value="subject.test"
-              min="0"
-              class="w-full p-1 border rounded"
-              @input="limitDigits($event, subject, 'test')"
+              type="text"
+              inputmode="numeric"
+              :value="subject[field]"
+              :aria-label="`${subject.name} ${field} score`"
+              :aria-invalid="isTooHigh(subject, field)"
+              class="w-full p-1 border rounded text-center print:border-0"
+              :class="isTooHigh(subject, field) ? 'border-red-600 bg-red-50 text-red-700' : 'border-slate-300'"
+              @input="setScore($event, subject, field)"
             />
           </td>
-          <td class="border border-gray-300 p-2">
-            <input
-              type="number"
-              :value="subject.exam"
-              min="0"
-              class="w-full p-1 border rounded"
-              @input="limitDigits($event, subject, 'exam')"
-            />
-          </td>
-          <td class="border border-gray-300 p-2 text-center font-semibold">
-            {{ subjectTotal(subject) }}
-          </td>
-          <td class="border border-gray-300 p-2 text-center font-semibold">
-            {{ subjectRating(subject) }}
-          </td>
+          <td class="border border-indigo-200 px-1 py-2 sm:p-2 text-center font-semibold">{{ subjectTotal(subject) }}</td>
+          <td class="border border-indigo-200 px-1 py-2 sm:p-2 text-center"><RatingBadge :value="rating(subjectTotal(subject))" /></td>
         </tr>
       </tbody>
     </table>
 
-    <div class="flex justify-between">
-      <button @click="$router.back()" class="bg-gray-500 text-white px-4 py-2 rounded hover:bg-gray-600">
-        ← Back
-      </button>
-      <button @click="saveReport" class="bg-green-600 text-white px-4 py-2 rounded hover:bg-green-700">
-        💾 Save
+    <dl class="grid grid-cols-3 gap-2 sm:gap-4 mb-5 text-center">
+      <div class="p-3 rounded-lg bg-indigo-50"><dt class="text-sm text-slate-600">Overall total</dt><dd class="text-lg sm:text-xl font-bold">{{ summary.total }} / {{ summary.max }}</dd></div>
+      <div class="p-3 rounded-lg bg-indigo-50"><dt class="text-sm text-slate-600">Average</dt><dd class="text-lg sm:text-xl font-bold">{{ summary.average }}%</dd></div>
+      <div class="p-3 rounded-lg bg-indigo-50"><dt class="text-sm text-slate-600">Overall rating</dt><dd><RatingBadge :value="summary.rating" /></dd></div>
+    </dl>
+
+    <div class="flex flex-wrap items-center justify-between gap-3 print:hidden">
+      <p role="status" class="text-sm font-semibold" :class="valid ? 'text-green-700' : 'text-red-700'">{{ message }}</p>
+      <button
+        type="button"
+        :disabled="!valid"
+        class="bg-indigo-700 text-white font-semibold px-4 py-2 rounded hover:bg-indigo-800 disabled:opacity-50 disabled:cursor-not-allowed"
+        @click="print"
+      >
+        Print / Save as PDF
       </button>
     </div>
-  </div>
+  </article>
 </template>
 
 <script>
-import BackToHome from './BackToHome.vue';
+import RatingBadge from './RatingBadge.vue';
+import { MAX_EXAM, MAX_TEST, loadReports, newSubjects, overall, rating, storeReports, subjectTotal } from '../reports';
 
 export default {
-  props: ['studentName'],
-  components: { BackToHome },
+  name: 'ReportCard',
+  components: { RatingBadge },
+  props: { studentName: { type: String, required: true } },
   data() {
     return {
-      subjects: [
-        { name: 'Maths', test: 0, exam: 0 },
-        { name: 'English', test: 0, exam: 0 },
-        { name: 'Handwriting', test: 0, exam: 0 },
-        { name: 'Coloring', test: 0, exam: 0 },
-      ],
-      studentClass: 'N/A',
-      teacherName: 'N/A',
+      subjects: newSubjects(),
+      studentClass: this.$route.query.class || 'N/A',
+      teacherName: this.$route.query.teacher || 'N/A',
+      maxTest: MAX_TEST,
+      maxExam: MAX_EXAM,
+      saved: false,
     };
   },
-  mounted() {
-    this.studentClass = this.$route.query.class || 'N/A';
-    this.teacherName = this.$route.query.teacher || 'N/A';
-
-    const allReports = JSON.parse(localStorage.getItem('allReports')) || [];
-    const existingReport = allReports.find(
-      (r) => r.name === this.studentName && r.class === this.studentClass
-    );
-    if (existingReport) {
-      this.teacherName = existingReport.teacher;
-      this.subjects = existingReport.subjects;
+  computed: {
+    summary() {
+      return overall(this.subjects);
+    },
+    valid() {
+      return !this.subjects.some((subject) => this.isTooHigh(subject, 'test') || this.isTooHigh(subject, 'exam'));
+    },
+    message() {
+      if (!this.valid) return `Not saved: tests go up to ${MAX_TEST} and exams up to ${MAX_EXAM}.`;
+      return this.saved ? 'All changes saved' : 'Changes save automatically';
+    },
+  },
+  created() {
+    const existing = loadReports().find(this.isThisReport);
+    if (existing) {
+      this.teacherName = existing.teacher;
+      this.subjects = existing.subjects;
     }
   },
   methods: {
-    subjectTotal(subject) {
-      return subject.test + subject.exam;
+    rating,
+    subjectTotal,
+    isThisReport(report) {
+      return report.name === this.studentName && report.class === this.studentClass;
     },
-    subjectRating(subject) {
-      const total = this.subjectTotal(subject);
-      if (total >= 80) return 'A';
-      if (total >= 70) return 'B';
-      if (total >= 60) return 'C';
-      if (total >= 50) return 'D';
-      return 'E';
+    isTooHigh(subject, field) {
+      return subject[field] > (field === 'test' ? MAX_TEST : MAX_EXAM);
     },
-    limitDigits(event, subject, field) {
-      let val = event.target.value;
-
-      // Remove non-digits and limit to 2 digits max
-      val = val.replace(/\D/g, '').slice(0, 2);
-
-      event.target.value = val;
-      subject[field] = val === '' ? 0 : Number(val);
-
-      this.autoSaveIfValid();
+    setScore(event, subject, field) {
+      const digits = event.target.value.replace(/\D/g, '').slice(0, 2);
+      event.target.value = digits;
+      subject[field] = Number(digits);
+      if (this.valid) this.save();
     },
-    validateScores() {
-      for (const subject of this.subjects) {
-        if (subject.test > 40 || subject.exam > 60) {
-          return false;
-        }
-      }
-      return true;
+    save() {
+      const report = { name: this.studentName, class: this.studentClass, teacher: this.teacherName, subjects: this.subjects };
+      const reports = loadReports();
+      const index = reports.findIndex(this.isThisReport);
+      if (index === -1) reports.push(report);
+      else reports[index] = report;
+      storeReports(reports);
+      this.saved = true;
     },
-    saveReport() {
-      if (!this.validateScores()) {
-        alert('Please ensure all test scores are ≤ 40 and exam scores are ≤ 60 before saving.');
-        return;
-      }
-
-      const report = {
-        name: this.studentName,
-        class: this.studentClass,
-        teacher: this.teacherName,
-        subjects: this.subjects,
-      };
-
-      const allReports = JSON.parse(localStorage.getItem('allReports')) || [];
-      const index = allReports.findIndex(
-        (r) => r.name === this.studentName && r.class === this.studentClass
-      );
-      if (index !== -1) {
-        allReports[index] = report;
-      } else {
-        allReports.push(report);
-      }
-      localStorage.setItem('allReports', JSON.stringify(allReports));
-      alert('Report saved!');
-    },
-    autoSaveIfValid() {
-      if (!this.validateScores()) {
-        // Don't auto-save if invalid scores
-        return;
-      }
-      const report = {
-        name: this.studentName,
-        class: this.studentClass,
-        teacher: this.teacherName,
-        subjects: this.subjects,
-      };
-
-      const allReports = JSON.parse(localStorage.getItem('allReports')) || [];
-      const index = allReports.findIndex(
-        (r) => r.name === this.studentName && r.class === this.studentClass
-      );
-      if (index !== -1) {
-        allReports[index] = report;
-      } else {
-        allReports.push(report);
-      }
-      localStorage.setItem('allReports', JSON.stringify(allReports));
+    print() {
+      window.print();
     },
   },
 };
